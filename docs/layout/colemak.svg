@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="997" height="437" viewBox="0 0 997 437" font-family="Helvetica, Arial, sans-serif">
+<rect width="997" height="437" rx="12" fill="#ffffff"/>
+<text x="20" y="36" font-size="22" font-weight="700" fill="#18181b">1: COLEMAK</text>
+<rect x="20" y="85.0" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="47.0" y="117.25" font-size="15" text-anchor="middle" fill="#27272a">Esc</text>
+<rect x="78" y="77.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="105.0" y="111.4" font-size="19" text-anchor="middle" fill="#27272a">1</text>
+<rect x="136" y="63.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="163.0" y="96.9" font-size="19" text-anchor="middle" fill="#27272a">2</text>
+<rect x="194" y="56" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="221.0" y="89.65" font-size="19" text-anchor="middle" fill="#27272a">3</text>
+<rect x="252" y="63.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="279.0" y="96.9" font-size="19" text-anchor="middle" fill="#27272a">4</text>
+<rect x="310" y="70.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="337.0" y="104.15" font-size="19" text-anchor="middle" fill="#27272a">5</text>
+<rect x="629.0" y="70.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="656.0" y="104.15" font-size="19" text-anchor="middle" fill="#27272a">6</text>
+<rect x="687.0" y="63.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="714.0" y="96.9" font-size="19" text-anchor="middle" fill="#27272a">7</text>
+<rect x="745.0" y="56" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="772.0" y="89.65" font-size="19" text-anchor="middle" fill="#27272a">8</text>
+<rect x="803.0" y="63.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="830.0" y="96.9" font-size="19" text-anchor="middle" fill="#27272a">9</text>
+<rect x="861.0" y="77.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="888.0" y="111.4" font-size="19" text-anchor="middle" fill="#27272a">0</text>
+<rect x="919.0" y="85.0" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="946.0" y="117.25" font-size="15" text-anchor="middle" fill="#27272a">Bksp</text>
+<rect x="20" y="143.0" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="47.0" y="175.25" font-size="15" text-anchor="middle" fill="#27272a">Tab</text>
+<rect x="78" y="135.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="105.0" y="169.4" font-size="19" text-anchor="middle" fill="#27272a">Q</text>
+<rect x="136" y="121.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="163.0" y="154.9" font-size="19" text-anchor="middle" fill="#27272a">W</text>
+<rect x="194" y="114" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="221.0" y="147.65" font-size="19" text-anchor="middle" fill="#27272a">F</text>
+<rect x="252" y="121.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="279.0" y="154.9" font-size="19" text-anchor="middle" fill="#27272a">P</text>
+<rect x="310" y="128.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="337.0" y="162.15" font-size="19" text-anchor="middle" fill="#27272a">G</text>
+<rect x="629.0" y="128.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="656.0" y="162.15" font-size="19" text-anchor="middle" fill="#27272a">J</text>
+<rect x="687.0" y="121.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="714.0" y="154.9" font-size="19" text-anchor="middle" fill="#27272a">L</text>
+<rect x="745.0" y="114" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="772.0" y="147.65" font-size="19" text-anchor="middle" fill="#27272a">U</text>
+<rect x="803.0" y="121.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="830.0" y="154.9" font-size="19" text-anchor="middle" fill="#27272a">Y</text>
+<rect x="861.0" y="135.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="888.0" y="169.4" font-size="19" text-anchor="middle" fill="#27272a">;</text>
+<rect x="919.0" y="143.0" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="946.0" y="176.65" font-size="19" text-anchor="middle" fill="#27272a">\</text>
+<rect x="20" y="201.0" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="47.0" y="233.25" font-size="15" text-anchor="middle" fill="#27272a">Caps</text>
+<rect x="78" y="193.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="105.0" y="227.4" font-size="19" text-anchor="middle" fill="#27272a">A</text>
+<rect x="136" y="179.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="163.0" y="212.9" font-size="19" text-anchor="middle" fill="#27272a">R</text>
+<rect x="194" y="172" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="221.0" y="205.65" font-size="19" text-anchor="middle" fill="#27272a">S</text>
+<rect x="252" y="179.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="279.0" y="212.9" font-size="19" text-anchor="middle" fill="#27272a">T</text>
+<rect x="310" y="186.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="337.0" y="220.15" font-size="19" text-anchor="middle" fill="#27272a">D</text>
+<rect x="629.0" y="186.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="656.0" y="220.15" font-size="19" text-anchor="middle" fill="#27272a">H</text>
+<rect x="687.0" y="179.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="714.0" y="212.9" font-size="19" text-anchor="middle" fill="#27272a">N</text>
+<rect x="745.0" y="172" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="772.0" y="205.65" font-size="19" text-anchor="middle" fill="#27272a">E</text>
+<rect x="803.0" y="179.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="830.0" y="212.9" font-size="19" text-anchor="middle" fill="#27272a">I</text>
+<rect x="861.0" y="193.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="888.0" y="227.4" font-size="19" text-anchor="middle" fill="#27272a">O</text>
+<rect x="919.0" y="201.0" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="946.0" y="234.65" font-size="19" text-anchor="middle" fill="#27272a">&#x27;</text>
+<rect x="20" y="259.0" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="47.0" y="290.2" font-size="12" text-anchor="middle" fill="#1e3a5f">Shift</text>
+<rect x="78" y="251.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="105.0" y="285.4" font-size="19" text-anchor="middle" fill="#27272a">Z</text>
+<rect x="136" y="237.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="163.0" y="270.9" font-size="19" text-anchor="middle" fill="#27272a">X</text>
+<rect x="194" y="230" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="221.0" y="263.65" font-size="19" text-anchor="middle" fill="#27272a">C</text>
+<rect x="252" y="237.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="279.0" y="270.9" font-size="19" text-anchor="middle" fill="#27272a">V</text>
+<rect x="310" y="244.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="337.0" y="278.15" font-size="19" text-anchor="middle" fill="#27272a">B</text>
+<circle cx="395.0" cy="242.5" r="27.0" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="395.0" y="247.75" font-size="15" text-anchor="middle" fill="#27272a">Mute</text>
+<circle cx="598.0" cy="242.5" r="27.0" fill="#e4e4e7" stroke="#71717a" stroke-width="1.5"/>
+<text x="598.0" y="247.75" font-size="15" text-anchor="middle" fill="#a1a1aa"></text>
+<rect x="629.0" y="244.5" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="656.0" y="278.15" font-size="19" text-anchor="middle" fill="#27272a">K</text>
+<rect x="687.0" y="237.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="714.0" y="270.9" font-size="19" text-anchor="middle" fill="#27272a">M</text>
+<rect x="745.0" y="230" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="772.0" y="263.65" font-size="19" text-anchor="middle" fill="#27272a">,</text>
+<rect x="803.0" y="237.25" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="830.0" y="270.9" font-size="19" text-anchor="middle" fill="#27272a">.</text>
+<rect x="861.0" y="251.75" width="54" height="54" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="888.0" y="285.4" font-size="19" text-anchor="middle" fill="#27272a">/</text>
+<rect x="919.0" y="259.0" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="946.0" y="290.2" font-size="12" text-anchor="middle" fill="#1e3a5f">Shift</text>
+<rect x="107.0" y="309.75" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="134.0" y="342.0" font-size="15" text-anchor="middle" fill="#1e3a5f">Ctrl</text>
+<rect x="165.0" y="295.25" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="192.0" y="327.5" font-size="15" text-anchor="middle" fill="#1e3a5f">GUI</text>
+<rect x="223.0" y="296.70000000000005" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="250.0" y="328.95000000000005" font-size="15" text-anchor="middle" fill="#1e3a5f">Alt</text>
+<rect x="281.0" y="302.5" width="54" height="54" rx="7" fill="#fde68a" stroke="#71717a" stroke-width="1.5"/>
+<text x="308.0" y="333.7" font-size="12" text-anchor="middle" fill="#713f12">LOWER</text>
+<rect x="368" y="302.5" width="54" height="83.0" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="395.0" y="348.2" font-size="12" text-anchor="middle" fill="#27272a">Enter</text>
+<rect x="571.0" y="302.5" width="54" height="83.0" rx="7" fill="#f4f4f5" stroke="#71717a" stroke-width="1.5"/>
+<text x="598.0" y="348.2" font-size="12" text-anchor="middle" fill="#27272a">Space</text>
+<rect x="658" y="302.5" width="54" height="54" rx="7" fill="#fde68a" stroke="#71717a" stroke-width="1.5"/>
+<text x="685.0" y="333.7" font-size="12" text-anchor="middle" fill="#713f12">RAISE</text>
+<rect x="716" y="296.70000000000005" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="743.0" y="327.90000000000003" font-size="12" text-anchor="middle" fill="#1e3a5f">AltGr</text>
+<rect x="774" y="295.25" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="801.0" y="327.5" font-size="15" text-anchor="middle" fill="#1e3a5f">GUI</text>
+<rect x="832" y="309.75" width="54" height="54" rx="7" fill="#dbe4f0" stroke="#71717a" stroke-width="1.5"/>
+<text x="859.0" y="342.0" font-size="15" text-anchor="middle" fill="#1e3a5f">Ctrl</text>
+<text x="20" y="423" font-size="12" fill="#52525b">Encoder: cuộn chuột dọc. Nút encoder trái: Mute. Giữ LOWER + RAISE = ADJUST.</text>
+</svg>

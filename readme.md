@@ -1,9 +1,19 @@
-![SofleKeyboard default keymap](https://i.imgur.com/MZxVvm9.png)
-![SofleKeyboard adjust layer](https://i.imgur.com/f5sKy0I.png)
+# Sofle rev1 custom keymap
 
-# Default keymap for Sofle Keyboard
+![QWERTY](docs/layout/qwerty.svg)
+![COLEMAK](docs/layout/colemak.svg)
+![LOWER](docs/layout/lower.svg)
+![RAISE](docs/layout/raise.svg)
+![ADJUST](docs/layout/adjust.svg)
 
-Layout in [Keyboard Layout Editor](http://www.keyboard-layout-editor.com/#/gists/76efb423a46cbbea75465cb468eef7ff) and [adjust layer](http://www.keyboard-layout-editor.com/#/gists/4bcf66f922cfd54da20ba04905d56bd4)
+Chú thích: ▽ = trong suốt (dùng phím của layer bên dưới), ô xám = không gán phím, ô tròn = nút bấm encoder.
+
+Tạo lại ảnh sau khi sửa `keymap.c` (chạy trong thư mục `qmk_firmware`):
+
+```
+qmk c2json -kb sofle/rev1 -km sofle_rev1_custom_keymap keyboards/sofle/keymaps/sofle_rev1_custom_keymap/keymap.c -o /tmp/keymap.json
+python3 keyboards/sofle/keymaps/sofle_rev1_custom_keymap/docs/layout/gen_svg.py /tmp/keymap.json keyboards/sofle/rev1/keyboard.json keyboards/sofle/keymaps/sofle_rev1_custom_keymap/docs/layout
+```
 
 Features:
 
@@ -12,4 +22,4 @@ Features:
 - Modes for Qwerty and Colemak support
 - Modes for Mac vs Linux/Win support -> different order of modifiers and different action shortcuts on the "UPPER" layer (the red one in the image). Designed to simplify transtions when switching between operating systems often.
 - The OLED on master half shows selected mode and caps lock state and is rotated.
-- Left encoder controls volume up/down/mute. Right encoder PGUP/PGDOWN.
+- Encoders scroll the mouse wheel (horizontal on LOWER, volume on ADJUST). Left encoder press: Mute.
