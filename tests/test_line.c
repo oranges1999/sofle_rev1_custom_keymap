@@ -466,6 +466,120 @@ static void test_man_phai_boot(void) {
     stub_master = true;
 }
 
+// Nháy mắt: nhịp chớp thứ WINK_AT (rồi cứ WINK_EVERY nhịp) thay lần chớp bằng nháy 1 mắt,
+// mắt kia hơi nheo; lần sau đổi bên. Nhịp khác vẫn chớp cả 2 mắt.
+static void test_man_phai_nhay_mat(void) {
+    stub_master   = false;
+    stub_oled_off = false;
+    rb_done       = true;
+    right_asleep  = false;
+    woke_at       = 0;
+    stub_idle     = 0;
+    // (ms tính từ đầu nhịp, khung mắt nheo, khung mắt nháy)
+    const uint16_t nhay[][3] = {{0, 3, 2}, {100, 3, EYE_CLOSED}, {360, 3, 1}, {410, EYE_OPEN, 2}, {460, EYE_OPEN, 3}, {500, EYE_OPEN, EYE_OPEN}};
+    for (uint8_t lan = 0; lan < 2; lan++) {
+        uint32_t t0 = (uint32_t)(WINK_AT + lan * WINK_EVERY) * BLINK_PERIOD_MS;
+        for (uint8_t k = 0; k < sizeof(nhay) / sizeof(nhay[0]); k++) {
+            stub_timer   = t0 + nhay[k][0];
+            oled_task_user();
+            uint8_t lift = (stub_timer % BREATH_PERIOD_MS) < BREATH_IN_MS;
+            uint8_t f    = lan ? EYES(nhay[k][2], nhay[k][1]) : EYES(nhay[k][1], nhay[k][2]);
+            for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == portrait_byte(f, i, lift));
+        }
+    }
+    // Nhịp liền sau: chớp thường cả 2 mắt.
+    stub_timer   = (uint32_t)(WINK_AT + 1) * BLINK_PERIOD_MS + 100;
+    oled_task_user();
+    uint8_t lift = (stub_timer % BREATH_PERIOD_MS) < BREATH_IN_MS;
+    for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == portrait_byte(EYE_CLOSED, i, lift));
+}
+
+// Vắng mặt: gõ phím lúc chưa hẹn thì hẹn trong 15-30 phút; tới hẹn mà đang thức (và đã thức
+// ít nhất AWAY_AFTER_MS) thì glitch, rồi bong bóng chat của việc away_i, vắng đúng
+// away_min phút, rồi quay lại kiểu thức dậy và hẹn lần sau ở lần gõ tới.
+static void test_man_phai_vang(void) {
+    stub_master   = false;
+    stub_oled_off = false;
+    rb_done       = true;
+    right_asleep  = false;
+    woke_at       = 0;
+    away_at       = 0;
+    away_on       = false;
+    stub_timer    = 100000;
+    stub_idle     = 0;
+    oled_task_user();
+    assert(away_at >= 100000 + AWAY_GAP_MS && away_at < 100000 + 2 * AWAY_GAP_MS);
+
+    // Tới hẹn nhưng đang ngủ, hoặc vừa thức dậy chưa đủ AWAY_AFTER_MS: chưa đi.
+    uint32_t hen = away_at;
+    stub_timer   = hen;
+    stub_idle    = RIGHT_SLEEP_MS;
+    oled_task_user();
+    assert(!away_on);
+    stub_idle = 0;
+    oled_task_user();
+    assert(!away_on && woke_at == hen);
+    stub_timer = hen + AWAY_AFTER_MS - 1;
+    oled_task_user();
+    assert(!away_on);
+
+    for (uint8_t viec = 0; viec < 3; viec++) {
+        uint32_t t0 = hen + AWAY_AFTER_MS;
+        t0 += (viec + 3 - t0 % 3) % 3; // việc chọn theo now % 3
+        away_at      = t0;
+        woke_at      = t0 - AWAY_AFTER_MS;
+        right_asleep = false;
+        stub_idle    = 0;
+        bool khac    = false;
+        for (uint32_t dt = 0; dt < AWAY_GLITCH_MS; dt += 50) {
+            stub_timer = t0 + dt;
+            oled_task_user();
+            for (uint16_t i = 0; i < 512; i++) khac |= stub_raw[i] != (uint8_t)portrait[i];
+        }
+        assert(away_on && away_i == viec && away_at == t0);
+        assert(khac); // glitch làm vỡ ảnh
+
+        stub_timer = t0 + AWAY_GLITCH_MS;
+        memset(stub_raw, 0, sizeof(stub_raw)); // oled_clear của stub không xoá buffer
+        oled_task_user();
+        for (uint8_t l = 0; l < 2; l++) assert(strncmp(&stub_screen[1 + l][1], away_text[viec][l], strlen(away_text[viec][l])) == 0);
+        // Viền: hàng 4 và 26 từ cột 5..122, cạnh cột 4 và 123 từ hàng 5..25, 4 góc bo (tắt),
+        // viền dưới hở cột 14..18 cho đuôi, mũi đuôi ở (11, 30).
+        for (uint8_t x = 0; x < 128; x++) {
+            assert(px(stub_raw, x, 4) == (x >= 5 && x <= 122));
+            assert(px(stub_raw, x, 26) == ((x >= 5 && x <= 13) || (x >= 19 && x <= 122)));
+        }
+        for (uint8_t y = 0; y < 32; y++) {
+            assert(px(stub_raw, 4, y) == (y >= 5 && y <= 25));
+            assert(px(stub_raw, 123, y) == (y >= 5 && y <= 25));
+        }
+        assert(px(stub_raw, 13, 27) && px(stub_raw, 18, 27) && px(stub_raw, 11, 30) && px(stub_raw, 12, 30) && !px(stub_raw, 15, 27));
+        // Đã vẽ thì không ghi lại mỗi lần gọi (đỡ tải I2C).
+        memset(stub_raw, 0xAA, sizeof(stub_raw));
+        stub_timer += 1000;
+        oled_task_user();
+        for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == 0xAA);
+
+        uint32_t het = t0 + (viec == 0 ? 180000 : viec == 1 ? 120000 : 300000); // 3, 2, 5 phút
+        stub_timer   = het - 1;
+        stub_idle    = 5000; // ngừng gõ một lúc vẫn còn vắng
+        oled_task_user();
+        assert(away_on);
+
+        // Hết giờ: quay lại, chạy hoạt ảnh thức dậy (wake_kind theo now % 3).
+        stub_timer = het;
+        stub_idle  = 0;
+        oled_task_user();
+        assert(!away_on && !away_at && woke_at == het);
+        uint8_t kieu = het % 3, f = kieu == 0 ? 1 : kieu == 1 ? EYES(1, EYE_CLOSED) : EYES(EYE_CLOSED, 1);
+        uint8_t lift = (het % BREATH_PERIOD_MS) < BREATH_IN_MS;
+        for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == portrait_byte(f, i, lift));
+        stub_timer = het + 50;
+        oled_task_user();
+        assert(away_at >= het + 50 + AWAY_GAP_MS);
+    }
+}
+
 int main(void) {
     test_type_reveal_zero();
     test_type_reveal_giua();
@@ -478,6 +592,8 @@ int main(void) {
     test_man_trai_header_va_caps();
     test_man_phai_tho();
     test_man_phai_boot();
+    test_man_phai_nhay_mat();
+    test_man_phai_vang();
     test_man_trai_bat_tat();
     test_jerk();
     test_xe_chu();

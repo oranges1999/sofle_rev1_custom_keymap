@@ -259,6 +259,7 @@ static void render_left_main(uint32_t now) {
 // bên phải màn khung r (mỗi bên 3 bit).
 #define EYES_MIXED 0x40
 #define EYES(l, r) (EYES_MIXED | (l) | ((r) << 3))
+#define SWAP_EYES(f) EYES(((f) >> 3) & 7, (f) & 7) // đổi khung 2 mắt cho nhau (f phải là khung trộn)
 
 // Byte thứ i của khung mắt f: trong vùng 2 mắt lấy từ eye_frames, ngoài vùng lấy portrait.
 static uint8_t frame_byte(uint8_t f, uint16_t i) {
@@ -308,6 +309,14 @@ static const uint16_t peek_seq[][2] = {
     {500, EYES(1, EYE_CLOSED)}, {550, EYES(2, 1)}, {600, EYES(3, 2)}, {PEEK_MS, EYES(EYE_OPEN, 3)},
 };
 
+// Thỉnh thoảng nháy mắt thay cho một lần chớp: nhịp chớp thứ n với n % WINK_EVERY ==
+// WINK_AT (khoảng 2,5 phút một lần), bên nháy đổi mỗi lần; mắt kia hơi nheo.
+#define WINK_EVERY 32
+#define WINK_AT    13
+static const uint16_t wink_seq[][2] = {
+    {50, EYES(3, 2)}, {350, EYES(3, EYE_CLOSED)}, {400, EYES(3, 1)}, {450, EYES(EYE_OPEN, 2)}, {500, EYES(EYE_OPEN, 3)},
+};
+
 static uint8_t  last_state   = 0xFF;  // 0xFF = buộc vẽ lại cả ảnh ở lần gọi tới
 static bool     right_asleep = false; // đang ngủ, để biết lúc gõ lại thì thức dậy
 static uint32_t woke_at      = 0;     // lúc thức dậy
@@ -326,13 +335,17 @@ static void render_right_portrait(uint32_t now, uint32_t idle) {
             woke_at      = now;
             wake_kind    = now % 3; // lúc gõ phím do người quyết, coi như ngẫu nhiên
         }
-        uint32_t w = now - woke_at, t = now % BLINK_PERIOD_MS;
-        if (((BLINK_TWICE_MASK >> ((now / BLINK_PERIOD_MS) % 8)) & 1) && t >= BLINK_AGAIN_MS) t -= BLINK_AGAIN_MS;
+        uint32_t n = now / BLINK_PERIOD_MS, w = now - woke_at, t = now % BLINK_PERIOD_MS;
+        if (((BLINK_TWICE_MASK >> (n % 8)) & 1) && t >= BLINK_AGAIN_MS) t -= BLINK_AGAIN_MS;
         if (w < BLINK_MS - BLINK_OPEN_AT) t = BLINK_OPEN_AT + w; // vừa thức: mở mắt như nửa sau một lần chớp (kiểu hé 1 mắt thì bị peek_seq đè)
         f = seq_frame(blink_seq, BLINK_STEPS, t);
+        if (n % WINK_EVERY == WINK_AT && w >= PEEK_MS) { // vừa thức thì để hoạt ảnh thức dậy chạy hết
+            f = seq_frame(wink_seq, sizeof(wink_seq) / sizeof(wink_seq[0]), now % BLINK_PERIOD_MS);
+            if (((n / WINK_EVERY) & 1) && (f & EYES_MIXED)) f = SWAP_EYES(f);
+        }
         if (wake_kind && w < PEEK_MS) {
             f = seq_frame(peek_seq, sizeof(peek_seq) / sizeof(peek_seq[0]), w);
-            if (wake_kind == 2) f = EYES((f >> 3) & 7, f & 7);
+            if (wake_kind == 2) f = SWAP_EYES(f);
         }
     }
     uint8_t state = lift | (f << 1);
@@ -429,7 +442,7 @@ static uint32_t left_t0   = 0; // mốc bắt đầu LEFT_FADE / LEFT_WAKE
 //   band lệch vài px, thay cho tách màu RGB trên màn 1 màu);
 // - các khối bị hỏng: đảo màu / nhiễu / xoá / chép từ band khác, số khối tăng theo k;
 // - nháy cả màn: đảo màu hoặc tối đen 1 frame, càng về cuối càng hay.
-static void die_frame(uint8_t k) {
+__attribute__((noinline)) static void die_frame(uint8_t k) {
     const uint8_t *buf = oled_read_raw(0).current_element;
     for (uint8_t p = 0; p < 4; p++) {
         uint8_t band[128];
@@ -530,6 +543,75 @@ static void render_right_boot(uint32_t t) {
     }
 }
 
+// ---- Màn phải: thỉnh thoảng vắng mặt ----
+// Đang thức, cứ 15-30 phút (ngẫu nhiên) nhân vật glitch biến mất, để lại bong bóng chat nói
+// đi đâu; vắng 2-5 phút tuỳ việc, rồi quay lại kiểu thức dậy (wake_kind).
+#define AWAY_GAP_MS    900000UL // 15 phút, cộng thêm ngẫu nhiên tới 15 phút nữa
+#define AWAY_AFTER_MS  60000     // chỉ đi khi đã thức ít nhất chừng này, không bỏ đi ngay lúc bạn vừa quay lại
+#define AWAY_GLITCH_MS 400
+#define AWAY_DRAWN     0xFE // last_state: bong bóng đã vẽ
+// Mỗi việc 2 dòng, đã thêm dấu cách để căn giữa trong 19 ô (cột 1..19). Font không có dấu
+// tiếng Việt; \x03 là trái tim trong glcdfont.
+static const char away_text[3][2][20] PROGMEM = {
+    {" brb, coffee run!", "  don't miss me \x03"},
+    {"  stretchy time!", "  back soon (^o^)"},
+    {" so sleepy... zzz", " nap time, shh! \x03"},
+};
+static const uint32_t away_ms[3] = {180000, 120000, 300000}; // vắng bao lâu, theo việc: 3, 2, 5 phút (không ghi ra màn)
+// Trang cuối (hàng 24-31) của các cột 10..19: viền dưới (hàng 26) hở chỗ cột 14..18 và đuôi
+// bong bóng (2 cạnh liền nét) chỉ xuống góc dưới trái, mũi ở (11, 30).
+static const uint8_t away_tail[10] PROGMEM = {0x04, 0x64, 0x54, 0x2C, 0x20, 0x10, 0x10, 0x08, 0x08, 0x04};
+static uint32_t      away_at = 0; // chưa vắng: mốc hẹn đi (0 = chưa hẹn); đang vắng: lúc đi
+static bool          away_on = false;
+static uint8_t       away_i  = 0;
+
+// true nếu màn đang dành cho cảnh vắng mặt (đã vẽ xong), false thì vẽ chân dung như thường.
+static bool render_right_away(uint32_t now, uint32_t idle) {
+    if (!away_on) {
+        if (!away_at) {
+            // Hẹn lúc bạn gõ phím: mốc đó do người quyết, trộn lên thành 0..15 phút ngẫu nhiên.
+            if (idle < 100) away_at = now + AWAY_GAP_MS + (now * 2654435761UL) % AWAY_GAP_MS;
+            return false;
+        }
+        if (now < away_at || idle >= RIGHT_SLEEP_MS || right_asleep || now - woke_at < AWAY_AFTER_MS) return false; // vừa gõ đánh thức thì thức dậy trước đã
+        away_on = true;
+        away_at = now;
+        away_i  = now % 3;
+    }
+    uint32_t t = now - away_at;
+    if (t >= away_ms[away_i]) { // quay lại: thức dậy như lúc gõ sau khi ngủ, hẹn lần sau ở lần gõ tới
+        away_on      = false;
+        away_at      = 0;
+        right_asleep = true;
+        last_state   = 0xFF;
+        return false;
+    }
+    if (t < AWAY_GLITCH_MS) { // biến mất: glitch nặng dần trên chân dung
+        for (uint16_t i = 0; i < 512; i++) oled_write_raw_byte(pgm_read_byte(&portrait[i]), i);
+        die_frame(64 + t * 191 / AWAY_GLITCH_MS);
+        last_state = 0xFF;
+        return true;
+    }
+    if (last_state != AWAY_DRAWN) { // bong bóng: viền hàng 4 và 26, cạnh cột 4 và 123, bo góc
+        last_state = AWAY_DRAWN;
+        oled_clear();
+        for (uint8_t x = 4; x < 124; x++) {
+            bool edge = x == 4 || x == 123;
+            oled_write_raw_byte(edge ? 0xE0 : 0x10, x);
+            if (edge) {
+                oled_write_raw_byte(0xFF, 128 + x);
+                oled_write_raw_byte(0xFF, 256 + x);
+            }
+            oled_write_raw_byte(edge ? 0x03 : (x >= 10 && x < 20) ? pgm_read_byte(&away_tail[x - 10]) : 0x04, 384 + x);
+        }
+        for (uint8_t l = 0; l < 2; l++) {
+            oled_set_cursor(1, 1 + l);
+            oled_write_P(away_text[away_i][l], false);
+        }
+    }
+    return true;
+}
+
 static void oled_task_user_impl(void) {
     uint32_t now = timer_read32();
 
@@ -555,7 +637,7 @@ static void oled_task_user_impl(void) {
             rb_done    = true;
             last_state = 0xFF; // hết hoạt ảnh: vẽ lại cả chân dung
         }
-        render_right_portrait(now, idle);
+        if (!render_right_away(now, idle)) render_right_portrait(now, idle);
         return;
     }
 

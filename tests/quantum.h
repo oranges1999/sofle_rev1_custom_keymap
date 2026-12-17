@@ -65,6 +65,13 @@ static inline void oled_write(const char *data, bool invert) {
     stub_cursor_col                   = col;
 }
 
+#define oled_write_P oled_write
+
+static inline void oled_write_pixel(uint8_t x, uint8_t y, bool on) {
+    uint16_t i = (y / 8) * 128 + x;
+    stub_raw[i] = on ? stub_raw[i] | (1 << (y % 8)) : stub_raw[i] & ~(1 << (y % 8));
+}
+
 static inline void oled_write_char(const char data, bool invert) {
     if (stub_cursor_col < 21) {
         stub_screen[stub_cursor_line][stub_cursor_col]   = data;

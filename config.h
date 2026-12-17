@@ -19,3 +19,7 @@
 // Độ sáng OLED cả 2 màn (mặc định 255): 128 vẫn đủ nhìn, điểm ảnh mòn chậm hơn, đỡ ám màn
 // ở màn phải (ảnh gần như đứng yên).
 #define OLED_BRIGHTNESS 128
+// Bớt flash cho hoạt ảnh màn phải (ATmega32U4 chỉ có 28672 byte):
+// keymap không dùng phím one-shot (OSM/OSL), và chỉ có 5 layer (vừa 8 bit).
+#define NO_ACTION_ONESHOT
+#define LAYER_STATE_8BIT
