@@ -41,6 +41,8 @@ static uint32_t stub_timer;
 static uint32_t stub_activity;
 static bool     stub_master;
 static uint8_t  stub_raw[512];
+static bool     stub_oled_off; // false = màn đang bật
+static uint32_t stub_idle;     // giá trị trả về của last_input_activity_elapsed()
 
 static layer_state_t   layer_state;
 static keymap_config_t keymap_config;
@@ -81,6 +83,10 @@ static inline oled_buffer_reader_t oled_read_raw(uint16_t start_index) {
     return r;
 }
 
+static inline void oled_write_raw_byte(const char data, uint16_t index) {
+    stub_raw[index] = (uint8_t)data;
+}
+
 static inline void oled_write_raw(const char *data, uint16_t size) {
     (void)data;
     (void)size;
@@ -104,4 +110,16 @@ static inline uint8_t get_highest_layer(layer_state_t s) {
 
 static inline led_t host_keyboard_led_state(void) {
     return stub_led;
+}
+
+static inline void oled_on(void) {
+    stub_oled_off = false;
+}
+
+static inline void oled_off(void) {
+    stub_oled_off = true;
+}
+
+static inline uint32_t last_input_activity_elapsed(void) {
+    return stub_idle;
 }

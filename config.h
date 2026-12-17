@@ -9,11 +9,10 @@
 
 #define OLED_DISPLAY_128X32
 
-// Đồng bộ timestamp hoạt động ma trận từ master sang slave. Không có nó thì
-// nửa phải không biết phím nào được gõ, vì process_record_user chỉ chạy trên
-// master.
-#define SPLIT_ACTIVITY_ENABLE
-
-// Tắt idle-off: SPLIT_ACTIVITY_ENABLE đồng bộ timestamp nhưng không gọi
-// oled_on(), nên màn phải sẽ tắt sau 60s nếu chỉ gõ ở nửa trái.
+// Tắt cơ chế tự tắt/tự bật màn khi gõ của QMK: oled_cyberdeck.c tự bật/tắt từng màn.
+// Màn trái chỉ sáng khi đổi layer, Caps Lock hoặc Mac/Win. Màn phải ngủ rồi tắt
+// theo thời gian ngừng gõ.
 #define OLED_TIMEOUT 0
+
+// Đồng bộ mốc gõ phím từ master sang nửa phải, để màn phải biết bạn đang gõ ở nửa trái.
+#define SPLIT_ACTIVITY_ENABLE

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "quantum.h"
+#include "portrait.h"
 
 #define LINE_COLS 21
 
@@ -29,7 +30,7 @@ static void oled_write_line_final(uint8_t line, char *buf, bool invert) {
 }
 
 // Ghi đầy đủ 1 dòng 21 ký tự (không gọi oled_clear mỗi frame để giảm tải I2C).
-// Không có tiền tố: dấu '> ' giờ chỉ thuộc về oled_write_line_cursor().
+// Không có tiền tố '> ' (màn phải cũ từng dùng tiền tố này cho dòng lệnh).
 // Truyền PSTR("") để ghi một dòng trống thật sự.
 static void oled_write_line_plain(const char *text, uint8_t line, bool invert) {
     char buf[LINE_COLS + 1];
@@ -62,32 +63,6 @@ static void oled_write_line_type(const char *text, uint8_t line, uint8_t reveal,
     oled_write_line_final(line, buf, invert);
 }
 
-// Dòng lệnh kiểu terminal: tiền tố '> ', text hiện thẳng (không decode), con trỏ
-// khối nhấp nháy ngay sau ký tự cuối. Khối đặc = ký tự space đảo màu, nên không
-// phụ thuộc glyph nào trong font.
-#define CMD_PREFIX_W 2
-
-static void oled_write_line_cursor(const char *text, uint8_t line, uint8_t shown, bool cursor_on) {
-    char    buf[LINE_COLS + 1];
-    uint8_t len = vstrlen(text);
-    if (shown > len) shown = len;
-    buf[0] = '>';
-    buf[1] = ' ';
-    for (uint8_t i = 0; i < LINE_COLS - CMD_PREFIX_W; i++) {
-        buf[i + CMD_PREFIX_W] = (i < shown) ? pgm_read_byte(&text[i]) : ' ';
-    }
-    buf[LINE_COLS] = '\0';
-    oled_write_line_final(line, buf, false);
-
-    // Vẽ đè con trỏ sau khi đã ghi cả dòng: oled_write() đảo màu cả chuỗi nên
-    // không đảo riêng một ký tự được.
-    uint8_t col = CMD_PREFIX_W + shown;
-    if (cursor_on && col < LINE_COLS) {
-        oled_set_cursor(col, line);
-        oled_write_char(' ', true);
-    }
-}
-
 // Info line: "LABEL:" pad tới INFO_LABEL_W, rồi value (glitch reveal). Các dòng LAYER/CAPSLOCK/MODE đồng đều.
 #define INFO_LABEL_W 10
 
@@ -116,34 +91,6 @@ static void oled_write_bar_line(uint8_t line, uint8_t fill) {
     char buf[LINE_COLS + 1];
     for (uint8_t i = 0; i < LINE_COLS; i++) {
         buf[i] = (i < fill) ? '#' : '-';
-    }
-    buf[LINE_COLS] = '\0';
-    oled_write_line_final(line, buf, false);
-}
-
-// Dòng báo kết quả: "   [ MSG ]", '[' nằm ở cột 3. Không có tiền tố "> ".
-// msg dài tối đa DONE_MSG_W ký tự thì vừa khít 21 cột.
-#define DONE_MSG_INDENT 3
-#define DONE_MSG_W      (LINE_COLS - DONE_MSG_INDENT - 4) // trừ "[ " và " ]"
-
-static void oled_write_done_line(uint8_t line, const char *msg) {
-    char    buf[LINE_COLS + 1];
-    uint8_t len = vstrlen(msg);
-    if (len > DONE_MSG_W) len = DONE_MSG_W;
-
-    uint8_t i = 0;
-    for (; i < DONE_MSG_INDENT; i++) {
-        buf[i] = ' ';
-    }
-    buf[i++] = '[';
-    buf[i++] = ' ';
-    for (uint8_t k = 0; k < len; k++) {
-        buf[i++] = pgm_read_byte(&msg[k]);
-    }
-    buf[i++] = ' ';
-    buf[i++] = ']';
-    for (; i < LINE_COLS; i++) {
-        buf[i] = ' ';
     }
     buf[LINE_COLS] = '\0';
     oled_write_line_final(line, buf, false);
@@ -290,104 +237,39 @@ static void render_left_main(uint32_t now) {
     }
 }
 
-// Lệnh netrunning và câu báo kết quả, ghép cặp theo cùng chỉ số: dòng lệnh là
-// hành động, dòng báo là kết quả của chính hành động đó.
-static const char skills[][17] PROGMEM = {"BREACH PROTOCOL", "ICEPICK UPLOAD", "DATAMINE", "QUICKHACK QUEUE", "DAEMON UPLOAD", "BRAINDANCE LOAD", "SHARD INJECT", "TRACE EVASION", "BLACKWALL PROBE", "SOULKILLER RUN"};
-static const char done_msgs[][15] PROGMEM = {"SUBNET OPEN", "ICE SHATTERED", "PACKAGE PULLED", "RAM RECLAIMED", "DAEMON ACTIVE", "BD SYNCED", "SHARD MOUNTED", "TRACE LOST", "BLACKWALL HIT", "FLATLINE"};
-#define NUM_SKILLS (sizeof(skills) / sizeof(skills[0]))
+// ---- Màn phải: chân dung + hiệu ứng thở ----
+// Cả ảnh nhích lên 1px khi hít vào rồi về chỗ cũ khi thở ra. Ảnh phủ kín màn nên
+// khi nhích lên, hàng dưới cùng giữ nguyên thay vì để trống một vạch đen.
+#define BREATH_PERIOD_MS 3600
+#define BREATH_IN_MS     1500 // thời gian ảnh ở vị trí nhích lên trong mỗi chu kỳ
+// Chu kỳ chớp không chia hết cho chu kỳ thở, nên lúc chớp rơi vào pha thở khác nhau mỗi lần.
+#define BLINK_PERIOD_MS 4700
+#define BLINK_MS        150 // thời gian nhắm mắt
+// Ngừng gõ (phím hoặc encoder ở nửa nào cũng tính) RIGHT_SLEEP_MS thì nhắm mắt ngủ,
+// RIGHT_OFF_MS thì tắt màn phải.
+#define RIGHT_SLEEP_MS 30000
+#define RIGHT_OFF_MS   300000
 
-enum skill_state { SKILL_TYPE, SKILL_BAR, SKILL_LOADED, SKILL_CLEAR };
-
-#define SKILL_BAR_MS      1200
-#define SKILL_LOADED_MS   1200
-#define SKILL_CLEAR_MS     250
-#define LOADED_BLINK_MS    300
-#define CURSOR_BLINK_MS    250
-
-static enum skill_state skill_st          = SKILL_TYPE;
-static uint32_t         skill_state_start = 0;
-static uint8_t          skill_idx         = 0;
-static uint8_t          typed             = 0;
-static uint32_t         last_activity     = 0;
-static uint8_t          activity_parity   = 0;
-
-// Ma trận đổi cả lúc nhấn lẫn lúc nhả, nên đếm parity để một phím ra một ký tự.
-static void skill_count_keys(void) {
-    uint32_t a = last_matrix_activity_time();
-    if (a == last_activity) return;
-    last_activity = a;
-    activity_parity ^= 1;
-    if (activity_parity == 0) typed++;
+static uint8_t portrait_byte(const char *img, uint16_t i, uint8_t lift) {
+    uint8_t b = pgm_read_byte(&img[i]);
+    if (!lift) return b;
+    // Bit 0 là hàng trên cùng của page, nên nhích ảnh lên = dịch phải 1 bit,
+    // bit 7 lấy từ hàng đầu của page bên dưới (page cuối thì giữ hàng của chính nó).
+    uint8_t below = (i < 384) ? (pgm_read_byte(&img[i + 128]) & 1) : (b >> 7);
+    return (b >> 1) | (below << 7);
 }
 
-static void render_right_main(uint32_t now) {
-    uint8_t len = vstrlen(skills[skill_idx]);
+static uint8_t last_state = 0xFF; // 0xFF = buộc vẽ lại cả ảnh ở lần gọi tới
 
-    switch (skill_st) {
-        case SKILL_TYPE:
-            skill_count_keys();
-            if (typed >= len) {
-                skill_st          = SKILL_BAR;
-                skill_state_start = now;
-            }
-            break;
-        case SKILL_BAR:
-            if (now - skill_state_start >= SKILL_BAR_MS) {
-                skill_st          = SKILL_LOADED;
-                skill_state_start = now;
-            }
-            break;
-        case SKILL_LOADED:
-            if (now - skill_state_start >= SKILL_LOADED_MS) {
-                skill_st          = SKILL_CLEAR;
-                skill_state_start = now;
-            }
-            break;
-        case SKILL_CLEAR:
-            if (now - skill_state_start >= SKILL_CLEAR_MS) {
-                skill_idx = (skill_idx + 1) % NUM_SKILLS;
-                typed     = 0;
-                skill_st  = SKILL_TYPE;
-            }
-            break;
-    }
-
-    // Dòng 3 luôn trống: band trống tạo tương phản cho frame jump của glitch.
-    oled_write_line_plain(PSTR(""), 3, false);
-
-    if (skill_st == SKILL_CLEAR) {
-        oled_write_line_plain(PSTR(""), 0, false);
-        oled_write_line_plain(PSTR(""), 1, false);
-        oled_write_line_plain(PSTR(""), 2, false);
-        return;
-    }
-
-    // Con trỏ chỉ nhấp nháy lúc đang gõ; gõ xong thì tắt, đọc ra như lệnh đã
-    // nhập xong và đang chạy.
-    bool cursor_on = (skill_st == SKILL_TYPE) && (((now / CURSOR_BLINK_MS) & 1) == 0);
-    oled_write_line_cursor(skills[skill_idx], 0, typed, cursor_on);
-
-    if (skill_st == SKILL_TYPE) {
-        oled_write_line_plain(PSTR(""), 1, false);
-        oled_write_line_plain(PSTR(""), 2, false);
-        return;
-    }
-
-    uint32_t st   = now - skill_state_start;
-    uint8_t  fill = LINE_COLS;
-    if (skill_st == SKILL_BAR) {
-        // Làm tròn lên như render_boot, để hai bar dùng chung một quy tắc.
-        fill = (uint8_t)((st * LINE_COLS + SKILL_BAR_MS - 1) / SKILL_BAR_MS);
-        // st < SKILL_BAR_MS luôn đúng nên về lý thuyết fill không vượt LINE_COLS,
-        // nhưng giữ clamp vì làm tròn lên khiến biên trên không còn hiển nhiên.
-        if (fill > LINE_COLS) fill = LINE_COLS;
-    }
-    oled_write_bar_line(1, fill);
-
-    if (skill_st == SKILL_LOADED && ((st / LOADED_BLINK_MS) & 1) == 0) {
-        oled_write_done_line(2, done_msgs[skill_idx]);
-    } else {
-        oled_write_line_plain(PSTR(""), 2, false);
+static void render_right_portrait(uint32_t now, bool asleep) {
+    uint8_t lift   = (now % BREATH_PERIOD_MS) < BREATH_IN_MS;
+    uint8_t closed = asleep || (now % BLINK_PERIOD_MS) < BLINK_MS; // ngủ thì nhắm hẳn, vẫn thở
+    uint8_t state  = lift | (closed << 1);
+    if (state == last_state) return; // chỉ ghi lại buffer khi đổi pha thở hoặc nhắm/mở mắt
+    last_state      = state;
+    const char *img = closed ? portrait_blink : portrait;
+    for (uint16_t i = 0; i < sizeof(portrait); i++) {
+        oled_write_raw_byte(portrait_byte(img, i, lift), i);
     }
 }
 
@@ -456,14 +338,122 @@ static void oled_apply_glitch(void) {
     }
 }
 
+#define LEFT_ON_MS 10000 // màn trái sáng bao lâu sau mỗi lần đổi trạng thái
+#define FADE_MS       600 // hết giờ: cả màn glitch nặng dần như bị hỏng rồi cắt phụt
+#define WAKE_GLITCH_MS 400 // đang tắt mà đổi trạng thái: glitch nặng nhẹ dần...
+#define WAKE_SHOW_MS   150 // ...hiện sạch một chút...
+#define WAKE_JERK_MS   100 // ...rồi cả màn giật lệch 1 nhịp, sau đó hiện bình thường
+#define JERK_DX       6   // px lệch ngang lúc giật
+#define JERK_DY       3   // px lệch dọc lúc giật (< 8)
+
+enum left_mode { LEFT_ON, LEFT_FADE, LEFT_OFF, LEFT_WAKE };
+
+static uint8_t  left_sig  = 0;
+static uint32_t left_wake = 0; // mốc đổi trạng thái gần nhất
+static uint8_t  left_mode = LEFT_ON;
+static uint32_t left_t0   = 0; // mốc bắt đầu LEFT_FADE / LEFT_WAKE
+
+// Một frame glitch nặng (pha tắt và pha bật), k = độ nặng 0..255:
+// - cả 4 band xé lệch ngang, biên độ tăng theo k; khoảng nửa số band bị xé đôi giữa
+//   chừng dòng chữ (nửa trên và nửa dưới lệch khác nhau), kèm bóng ma (OR với chính
+//   band lệch vài px, thay cho tách màu RGB trên màn 1 màu);
+// - các khối bị hỏng: đảo màu / nhiễu / xoá / chép từ band khác, số khối tăng theo k;
+// - nháy cả màn: đảo màu hoặc tối đen 1 frame, càng về cuối càng hay.
+static void die_frame(uint8_t k) {
+    const uint8_t *buf = oled_read_raw(0).current_element;
+    for (uint8_t p = 0; p < 4; p++) {
+        uint8_t band[128];
+        // Độ lệch có dấu cho nửa trên / nửa dưới của band, tới ~±22 px.
+        int8_t  up    = (int8_t)(prng_next() % (2 + k / 12)) * ((prng_next() & 1) ? 1 : -1);
+        int8_t  down  = (prng_next() & 1) ? (int8_t)(prng_next() % (2 + k / 12)) * ((prng_next() & 1) ? 1 : -1) : up;
+        uint8_t mask  = (1 << (2 + prng_next() % 5)) - 1; // xé ở hàng 2..6 của band (bit 0 ở trên)
+        bool    ghost = (prng_next() & 0xFF) < k / 2;
+        for (uint8_t x = 0; x < 128; x++) {
+            int16_t su = x - up, sd = x - down;
+            uint8_t vu = (su >= 0 && su < 128) ? buf[p * 128 + su] : 0;
+            uint8_t vd = (sd >= 0 && sd < 128) ? buf[p * 128 + sd] : 0;
+            band[x]    = (vu & mask) | (vd & ~mask);
+        }
+        if (ghost) {
+            for (uint8_t x = 127; x >= 3; x--) band[x] |= band[x - 3];
+        }
+        for (uint8_t x = 0; x < 128; x++) oled_write_raw_byte(band[x], p * 128 + x);
+    }
+
+    for (uint8_t b = 0; b < k / 64; b++) { // tới 3 khối
+        uint8_t p = prng_next() & 3, x0 = prng_next() % 120, w = 6 + prng_next() % 28, mode = prng_next() & 3;
+        uint8_t src = prng_next() & 3, sx = prng_next() % 100;
+        for (uint8_t x = x0; x < x0 + w && x < 128; x++) {
+            uint16_t i = p * 128 + x;
+            uint8_t  v = buf[i];
+            if (mode == 0) v = ~v;
+            if (mode == 1) v = prng_next();
+            if (mode == 2) v = 0;
+            if (mode == 3) v = buf[src * 128 + (sx + x - x0) % 128];
+            oled_write_raw_byte(v, i);
+        }
+    }
+
+    if ((prng_next() & 0xFF) < k / 5) { // cuối pha: ~1/5 số frame bị nháy
+        bool inv = prng_next() & 1;
+        for (uint16_t i = 0; i < 512; i++) oled_write_raw_byte(inv ? ~buf[i] : 0, i);
+    }
+}
+
+// Cả màn lệch sang phải JERK_DX px và xuống JERK_DY px. Đi từ page dưới lên để page
+// phía trên chưa bị ghi đè khi lấy các hàng tràn xuống.
+static void apply_jerk(void) {
+    const uint8_t *buf = oled_read_raw(0).current_element;
+    for (int8_t p = 3; p >= 0; p--) {
+        uint8_t band[128];
+        for (uint8_t x = 0; x < 128; x++) {
+            if (x < JERK_DX) {
+                band[x] = 0;
+                continue;
+            }
+            uint8_t sx    = x - JERK_DX;
+            uint8_t above = p > 0 ? buf[(p - 1) * 128 + sx] : 0;
+            band[x]       = (buf[p * 128 + sx] << JERK_DY) | (above >> (8 - JERK_DY));
+        }
+        for (uint8_t x = 0; x < 128; x++) {
+            oled_write_raw_byte(band[x], p * 128 + x);
+        }
+    }
+}
+
+// Gói các giá trị màn trái hiển thị vào 1 byte để phát hiện thay đổi. Layer < 64.
+static uint8_t left_signature(void) {
+    return get_highest_layer(layer_state) | (host_keyboard_led_state().caps_lock << 6) | (keymap_config.swap_lctl_lgui << 7);
+}
+
 static void oled_task_user_impl(void) {
     uint32_t now = timer_read32();
+
+    // Bật/tắt màn do code này tự lo (OLED_TIMEOUT 0). Lúc màn tắt thì không ghi buffer,
+    // vì driver tự bật lại màn mỗi khi buffer bị ghi.
+
+    // Màn phải chỉ hiện chân dung: không boot, không glitch.
+    if (!is_keyboard_master()) {
+        // SPLIT_ACTIVITY_ENABLE đồng bộ mốc gõ phím từ master, nên tính cả phím nửa trái.
+        uint32_t idle = last_input_activity_elapsed();
+        if (idle >= RIGHT_OFF_MS) {
+            oled_off();
+            last_state = 0xFF; // sáng lại thì vẽ lại cả ảnh
+            return;
+        }
+        oled_on();
+        render_right_portrait(now, idle >= RIGHT_SLEEP_MS);
+        return;
+    }
 
     if (phase == PHASE_BOOT) {
         if (boot_start == 0) boot_start = now;
         if (now - boot_start >= BOOT_TOTAL_MS) {
             phase      = PHASE_MAIN;
             main_start = now;
+            left_sig   = left_signature();
+            left_wake  = now; // boot xong vẫn sáng thêm LEFT_ON_MS
+            left_mode  = LEFT_ON;
             oled_clear();
         } else {
             render_boot(now);
@@ -471,13 +461,53 @@ static void oled_task_user_impl(void) {
         return;
     }
 
-    oled_clear();
-    if (is_keyboard_master()) {
-        render_left_main(now);
-    } else {
-        render_right_main(now);
+    // Màn trái chỉ sáng khi đổi layer, Caps Lock hoặc Mac/Win; gõ phím thường không tính.
+    uint8_t sig = left_signature();
+    if (sig != left_sig) {
+        left_sig  = sig;
+        left_wake = now;
+        if (left_mode == LEFT_OFF) {
+            left_mode = LEFT_WAKE;
+            left_t0   = now;
+            oled_on();
+        } else if (left_mode == LEFT_FADE) {
+            left_mode = LEFT_ON; // đang tan mà đổi trạng thái: hiện lại ngay
+        }
     }
-    oled_apply_glitch();
+    if (left_mode == LEFT_WAKE && now - left_t0 >= WAKE_GLITCH_MS + WAKE_SHOW_MS + WAKE_JERK_MS) {
+        left_mode   = LEFT_ON;
+        next_glitch = now + GLITCH_PERIOD_MS; // lúc tắt mốc glitch đã trôi qua: đừng glitch ngay sau cú giật
+    }
+    if (left_mode == LEFT_ON && now - left_wake >= LEFT_ON_MS) {
+        left_mode = LEFT_FADE;
+        left_t0   = now;
+    }
+    if (left_mode == LEFT_FADE && now - left_t0 >= FADE_MS) {
+        left_mode = LEFT_OFF;
+        oled_off();
+    }
+    if (left_mode == LEFT_OFF) return;
+
+    uint32_t t = now - left_t0;
+    // Lúc glitch nặng (tắt, hoặc đầu pha bật) có lúc khựng: giữ nguyên frame hỏng trước
+    // đó 30..79ms rồi mới nhảy tiếp.
+    static uint32_t freeze_until = 0;
+    if (left_mode == LEFT_FADE || (left_mode == LEFT_WAKE && t < WAKE_GLITCH_MS)) {
+        if (now < freeze_until) return;
+        if ((prng_next() & 7) == 0) freeze_until = now + 30 + prng_next() % 50;
+    }
+
+    oled_clear();
+    render_left_main(now);
+    if (left_mode == LEFT_ON) {
+        oled_apply_glitch();
+    } else if (left_mode == LEFT_FADE) {
+        die_frame((uint8_t)(64 + t * 191 / FADE_MS)); // vào pha đã nặng sẵn, nặng tới cuối
+    } else if (t < WAKE_GLITCH_MS) {
+        die_frame((uint8_t)(255 - t * 191 / WAKE_GLITCH_MS)); // ngược pha tắt: nặng rồi nhẹ dần
+    } else if (t >= WAKE_GLITCH_MS + WAKE_SHOW_MS) {
+        apply_jerk();
+    }
 }
 
 bool oled_task_user(void) {
