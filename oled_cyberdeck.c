@@ -244,32 +244,102 @@ static void render_left_main(uint32_t now) {
 #define BREATH_IN_MS     1500 // thời gian ảnh ở vị trí nhích lên trong mỗi chu kỳ
 // Chu kỳ chớp không chia hết cho chu kỳ thở, nên lúc chớp rơi vào pha thở khác nhau mỗi lần.
 #define BLINK_PERIOD_MS 4700
-#define BLINK_MS        150 // thời gian nhắm mắt
-// Ngừng gõ (phím hoặc encoder ở nửa nào cũng tính) RIGHT_SLEEP_MS thì nhắm mắt ngủ,
+#define BLINK_MS        300 // thời gian một lần chớp, từ lúc bắt đầu sụp mí tới lúc mở hẳn
+#define BLINK_AGAIN_MS  400 // chớp 2 lần: lần sau bắt đầu chừng này sau lần đầu
+// Nhịp chớp thứ n chớp 2 lần nếu bit (n % 8) bật: 3/8 số lần, không đều nhau cho đỡ máy móc.
+#define BLINK_TWICE_MASK 0x25
+// Ngừng gõ (phím hoặc encoder ở nửa nào cũng tính) RIGHT_SLEEP_MS thì buồn ngủ rồi ngủ,
 // RIGHT_OFF_MS thì tắt màn phải.
 #define RIGHT_SLEEP_MS 30000
-#define RIGHT_OFF_MS   300000
+#define RIGHT_OFF_MS   120000
 
-static uint8_t portrait_byte(const char *img, uint16_t i, uint8_t lift) {
-    uint8_t b = pgm_read_byte(&img[i]);
+#define EYE_CLOSED 0          // khung nhắm hẳn trong eye_frames
+#define EYE_OPEN   EYE_FRAMES // mắt mở: nguyên portrait
+// Khung f nhỏ hơn 0x40: cả 2 mắt cùng khung f. EYES(l, r): mắt bên trái màn khung l, mắt
+// bên phải màn khung r (mỗi bên 3 bit).
+#define EYES_MIXED 0x40
+#define EYES(l, r) (EYES_MIXED | (l) | ((r) << 3))
+
+// Byte thứ i của khung mắt f: trong vùng 2 mắt lấy từ eye_frames, ngoài vùng lấy portrait.
+static uint8_t frame_byte(uint8_t f, uint16_t i) {
+    uint8_t x = i % 128;
+    for (uint8_t e = 0; e < 2; e++) {
+        uint8_t fe = (f & EYES_MIXED) ? (e ? (f >> 3) & 7 : f & 7) : f;
+        if (fe < EYE_FRAMES && x >= EYE_X0[e] && x < EYE_X0[e] + EYE_W) return pgm_read_byte(&eye_frames[fe][e][i / 128][x - EYE_X0[e]]);
+    }
+    return pgm_read_byte(&portrait[i]);
+}
+
+static uint8_t portrait_byte(uint8_t f, uint16_t i, uint8_t lift) {
+    uint8_t b = frame_byte(f, i);
     if (!lift) return b;
     // Bit 0 là hàng trên cùng của page, nên nhích ảnh lên = dịch phải 1 bit,
     // bit 7 lấy từ hàng đầu của page bên dưới (page cuối thì giữ hàng của chính nó).
-    uint8_t below = (i < 384) ? (pgm_read_byte(&img[i + 128]) & 1) : (b >> 7);
+    uint8_t below = (i < 384) ? (frame_byte(f, i + 128) & 1) : (b >> 7);
     return (b >> 1) | (below << 7);
 }
 
-static uint8_t last_state = 0xFF; // 0xFF = buộc vẽ lại cả ảnh ở lần gọi tới
+// Bảng (mốc kết thúc ms, khung) theo thứ tự thời gian: khung giữ tới mốc kết thúc của nó,
+// quá mốc cuối là mắt mở.
+static uint8_t seq_frame(const uint16_t (*seq)[2], uint8_t n, uint32_t t) {
+    for (uint8_t k = 0; k < n; k++) {
+        if (t < seq[k][0]) return seq[k][1];
+    }
+    return EYE_OPEN;
+}
 
-static void render_right_portrait(uint32_t now, bool asleep) {
-    uint8_t lift   = (now % BREATH_PERIOD_MS) < BREATH_IN_MS;
-    uint8_t closed = asleep || (now % BLINK_PERIOD_MS) < BLINK_MS; // ngủ thì nhắm hẳn, vẫn thở
-    uint8_t state  = lift | (closed << 1);
-    if (state == last_state) return; // chỉ ghi lại buffer khi đổi pha thở hoặc nhắm/mở mắt
-    last_state      = state;
-    const char *img = closed ? portrait_blink : portrait;
+// Một lần chớp: sụp nhanh (mở nửa, nhắm), mở chậm hơn (hé, mở nửa, gần mở). Mỗi khung
+// ít nhất 50ms vì QMK chỉ gọi oled_task_user mỗi OLED_UPDATE_INTERVAL (50ms trên bàn split).
+#define BLINK_OPEN_AT 150 // trong blink_seq: hết khung nhắm, bắt đầu mở
+static const uint16_t blink_seq[][2] = {{50, 2}, {BLINK_OPEN_AT, EYE_CLOSED}, {200, 1}, {250, 2}, {BLINK_MS, 3}};
+#define BLINK_STEPS (sizeof(blink_seq) / sizeof(blink_seq[0]))
+
+// Buồn ngủ rồi ngủ luôn (tính từ lúc ngừng gõ đủ RIGHT_SLEEP_MS): mí sụp dần tới nhắm, nhắm
+// một lúc, hé ra mở nửa lừ đừ, rồi sụp lại; từ SLEEP_CLOSE_MS nhắm hẳn.
+#define SLEEP_CLOSE_MS 3300
+static const uint16_t sleep_seq[][2] = {
+    {250, 3}, {550, 2}, {900, 1}, {1900, EYE_CLOSED}, {2200, 1}, {2900, 2}, {SLEEP_CLOSE_MS, 1},
+};
+
+// Thức dậy kiểu hé 1 mắt (mắt bên trái màn; bên phải thì đảo 2 mắt): hé nhìn một lúc
+// rồi mở cả 2, mắt kia chậm hơn một khung. Tính từ lúc thức dậy.
+#define PEEK_MS 650
+static const uint16_t peek_seq[][2] = {
+    {500, EYES(1, EYE_CLOSED)}, {550, EYES(2, 1)}, {600, EYES(3, 2)}, {PEEK_MS, EYES(EYE_OPEN, 3)},
+};
+
+static uint8_t  last_state   = 0xFF;  // 0xFF = buộc vẽ lại cả ảnh ở lần gọi tới
+static bool     right_asleep = false; // đang ngủ, để biết lúc gõ lại thì thức dậy
+static uint32_t woke_at      = 0;     // lúc thức dậy
+static uint8_t  wake_kind    = 0;     // 0: mở 2 mắt, 1: hé mắt trái màn trước, 2: hé mắt phải màn trước
+
+static void render_right_portrait(uint32_t now, uint32_t idle) {
+    uint8_t lift = (now % BREATH_PERIOD_MS) < BREATH_IN_MS;
+    uint8_t f;
+    if (idle >= RIGHT_SLEEP_MS) { // ngủ: vẫn thở
+        right_asleep = true;
+        uint32_t t   = idle - RIGHT_SLEEP_MS;
+        f            = t < SLEEP_CLOSE_MS ? seq_frame(sleep_seq, sizeof(sleep_seq) / sizeof(sleep_seq[0]), t) : EYE_CLOSED;
+    } else {
+        if (right_asleep) {
+            right_asleep = false;
+            woke_at      = now;
+            wake_kind    = now % 3; // lúc gõ phím do người quyết, coi như ngẫu nhiên
+        }
+        uint32_t w = now - woke_at, t = now % BLINK_PERIOD_MS;
+        if (((BLINK_TWICE_MASK >> ((now / BLINK_PERIOD_MS) % 8)) & 1) && t >= BLINK_AGAIN_MS) t -= BLINK_AGAIN_MS;
+        if (w < BLINK_MS - BLINK_OPEN_AT) t = BLINK_OPEN_AT + w; // vừa thức: mở mắt như nửa sau một lần chớp (kiểu hé 1 mắt thì bị peek_seq đè)
+        f = seq_frame(blink_seq, BLINK_STEPS, t);
+        if (wake_kind && w < PEEK_MS) {
+            f = seq_frame(peek_seq, sizeof(peek_seq) / sizeof(peek_seq[0]), w);
+            if (wake_kind == 2) f = EYES((f >> 3) & 7, f & 7);
+        }
+    }
+    uint8_t state = lift | (f << 1);
+    if (state == last_state) return; // chỉ ghi lại buffer khi đổi pha thở hoặc đổi khung mắt
+    last_state = state;
     for (uint16_t i = 0; i < sizeof(portrait); i++) {
-        oled_write_raw_byte(portrait_byte(img, i, lift), i);
+        oled_write_raw_byte(portrait_byte(f, i, lift), i);
     }
 }
 
@@ -426,6 +496,40 @@ static uint8_t left_signature(void) {
     return get_highest_layer(layer_state) | (host_keyboard_led_state().caps_lock << 6) | (keymap_config.swap_lctl_lgui << 7);
 }
 
+// ---- Màn phải: hoạt ảnh lúc cắm điện ----
+// Glitch nặng nhẹ dần trên khung nhắm mắt, hiện sạch, giật 1 nhịp, nằm im một lúc, rồi
+// mở mắt chậm kiểu ngái ngủ (hé, mở nửa, sụp lại, mở hẳn), chớp 2 cái, vào chế độ thường.
+// Mỗi bước là một khung vẽ sẵn trong eye_frames, không dựng hình lúc chạy.
+#define RB_GLITCH_END 400
+#define RB_SHOW_END   550
+#define RB_JERK_END   650
+#define RB_TOTAL_MS   4000
+
+static uint32_t rb_start = 0;
+static bool     rb_done  = false;
+
+#define RB_BLINK_AT    3300 // từ đây chớp 2 cái giống hệt nhịp chớp thường, cái sau kết thúc đúng RB_TOTAL_MS
+
+// Mở mắt ngái ngủ: (mốc kết thúc ms, khung), xem seq_frame.
+static const uint16_t rb_seq[][2] = {
+    {1100, EYE_CLOSED}, {1400, 1}, {1900, 2}, {2200, 1}, {2450, 2}, {2700, 3},
+};
+
+static uint8_t rb_frame(uint32_t t) {
+    if (t < RB_BLINK_AT) return seq_frame(rb_seq, sizeof(rb_seq) / sizeof(rb_seq[0]), t);
+    return seq_frame(blink_seq, BLINK_STEPS, (t - RB_BLINK_AT) % BLINK_AGAIN_MS);
+}
+
+static void render_right_boot(uint32_t t) {
+    uint8_t f = rb_frame(t);
+    for (uint16_t i = 0; i < 512; i++) oled_write_raw_byte(frame_byte(f, i), i);
+    if (t < RB_GLITCH_END) {
+        die_frame((uint8_t)(255 - t * 191 / RB_GLITCH_END));
+    } else if (t >= RB_SHOW_END && t < RB_JERK_END) {
+        apply_jerk();
+    }
+}
+
 static void oled_task_user_impl(void) {
     uint32_t now = timer_read32();
 
@@ -442,7 +546,16 @@ static void oled_task_user_impl(void) {
             return;
         }
         oled_on();
-        render_right_portrait(now, idle >= RIGHT_SLEEP_MS);
+        if (!rb_done) {
+            if (rb_start == 0) rb_start = now ? now : 1;
+            if (now - rb_start < RB_TOTAL_MS) {
+                render_right_boot(now - rb_start);
+                return;
+            }
+            rb_done    = true;
+            last_state = 0xFF; // hết hoạt ảnh: vẽ lại cả chân dung
+        }
+        render_right_portrait(now, idle);
         return;
     }
 

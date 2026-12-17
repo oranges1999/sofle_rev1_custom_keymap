@@ -155,6 +155,7 @@ static bool portrait_px(uint8_t x, uint8_t y) {
 
 static void test_man_phai_tho(void) {
     stub_master = false;
+    rb_done     = true; // hoạt ảnh lúc cắm điện test riêng
 
     // Thở ra: đúng nguyên ảnh.
     stub_timer = BREATH_PERIOD_MS * 10 + BREATH_IN_MS; // ngay sau pha hít vào
@@ -172,46 +173,82 @@ static void test_man_phai_tho(void) {
         }
     }
 
-    // Chớp mắt lúc thở ra: đúng khung nhắm mắt, hết BLINK_MS thì mở lại.
-    stub_timer = BLINK_PERIOD_MS * 2; // 9400ms: đang chớp, 9400 % 3600 = 2200 là pha thở ra
-    oled_task_user();
+    // Chớp mắt lúc thở ra (9400ms: 9400 % 3600 = 2200, cả lần chớp nằm trong pha thở ra):
+    // đúng từng khung (mở nửa, nhắm, hé, mở nửa, gần mở), hết BLINK_MS thì mở lại.
+    const uint16_t chop[][2] = {{0, 2}, {60, EYE_CLOSED}, {149, EYE_CLOSED}, {160, 1}, {210, 2}, {260, 3}, {BLINK_MS, EYE_OPEN}};
+    for (uint8_t k = 0; k < sizeof(chop) / sizeof(chop[0]); k++) {
+        stub_timer = BLINK_PERIOD_MS * 2 + chop[k][0];
+        oled_task_user();
+        for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == frame_byte(chop[k][1], i));
+    }
     bool khac = false;
-    for (uint16_t i = 0; i < 512; i++) {
-        assert(stub_raw[i] == (uint8_t)portrait_blink[i]);
-        khac |= portrait_blink[i] != portrait[i];
-    }
+    for (uint16_t i = 0; i < 512; i++) khac |= frame_byte(EYE_CLOSED, i) != (uint8_t)portrait[i];
     assert(khac);
-    stub_timer = BLINK_PERIOD_MS * 2 + BLINK_MS;
-    oled_task_user();
-    for (uint16_t i = 0; i < 512; i++) {
-        assert(stub_raw[i] == (uint8_t)portrait[i]);
+
+    // Nhịp thứ 2 (bit 2 của BLINK_TWICE_MASK bật): chớp thêm lần nữa sau BLINK_AGAIN_MS.
+    const uint16_t lan2[][2] = {{BLINK_AGAIN_MS - 1, EYE_OPEN}, {BLINK_AGAIN_MS, 2}, {BLINK_AGAIN_MS + 60, EYE_CLOSED}, {BLINK_AGAIN_MS + 260, 3}, {BLINK_AGAIN_MS + BLINK_MS, EYE_OPEN}};
+    for (uint8_t k = 0; k < sizeof(lan2) / sizeof(lan2[0]); k++) {
+        stub_timer = BLINK_PERIOD_MS * 2 + lan2[k][0];
+        oled_task_user();
+        for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == frame_byte(lan2[k][1], i));
     }
+    // Nhịp thứ 1 (bit 1 tắt): chỉ chớp 1 lần. 5160 % 3600 = 1560 là pha thở ra.
+    stub_timer = BLINK_PERIOD_MS + BLINK_AGAIN_MS + 60;
+    oled_task_user();
+    for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == (uint8_t)portrait[i]);
 
     // Chớp lúc hít vào: khung nhắm mắt cũng nhích lên 1px.
-    stub_timer = BLINK_PERIOD_MS; // 4700 % 3600 = 1100 là pha hít vào
+    stub_timer = BLINK_PERIOD_MS + 100; // 4800 % 3600 = 1200 là pha hít vào, đang nhắm
     oled_task_user();
     for (uint8_t x = 0; x < 128; x++) {
         for (uint8_t y = 0; y < 31; y++) {
-            assert(px(stub_raw, x, y) == (((uint8_t)portrait_blink[((y + 1) / 8) * 128 + x] >> ((y + 1) % 8)) & 1));
+            assert(px(stub_raw, x, y) == ((frame_byte(EYE_CLOSED, ((y + 1) / 8) * 128 + x) >> ((y + 1) % 8)) & 1));
         }
     }
 
-    // Ngừng gõ RIGHT_SLEEP_MS: nhắm mắt ngủ dù không ở nhịp chớp.
-    stub_timer = BLINK_PERIOD_MS * 2 + BLINK_MS; // thở ra, ngoài nhịp chớp
-    stub_idle  = RIGHT_SLEEP_MS;
-    oled_task_user();
-    assert(!stub_oled_off);
-    for (uint16_t i = 0; i < 512; i++) {
-        assert(stub_raw[i] == (uint8_t)portrait_blink[i]);
+    // Ngừng gõ RIGHT_SLEEP_MS: buồn ngủ rồi ngủ theo sleep_seq (thời gian tính theo idle):
+    // sụp dần, nhắm, hé ra mở nửa, sụp lại, từ SLEEP_CLOSE_MS nhắm hẳn.
+    // 5700ms: ngoài nhịp chớp (nhịp 1 chỉ chớp 1 lần), 5700 % 3600 = 2100 là pha thở ra.
+    stub_timer = BLINK_PERIOD_MS + 1000;
+    const uint32_t ngu[][2] = {{0, 3}, {300, 2}, {600, 1}, {1000, EYE_CLOSED}, {1899, EYE_CLOSED}, {2000, 1},
+                               {2300, 2}, {2899, 2}, {3000, 1}, {SLEEP_CLOSE_MS - 1, 1}, {SLEEP_CLOSE_MS, EYE_CLOSED}, {80000, EYE_CLOSED}};
+    for (uint8_t k = 0; k < sizeof(ngu) / sizeof(ngu[0]); k++) {
+        stub_idle = RIGHT_SLEEP_MS + ngu[k][0];
+        oled_task_user();
+        assert(!stub_oled_off);
+        for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == frame_byte(ngu[k][1], i));
     }
-    // Gõ lại: mở mắt ngay.
-    stub_idle = RIGHT_SLEEP_MS - 1;
-    oled_task_user();
-    for (uint16_t i = 0; i < 512; i++) {
-        assert(stub_raw[i] == (uint8_t)portrait[i]);
+    // Gõ lại: mở mắt như nửa sau một lần chớp (hé, mở nửa, gần mở, mở), rồi thức bình thường.
+    const uint16_t day[][2] = {{0, 1}, {50, 2}, {100, 3}, {BLINK_MS - BLINK_OPEN_AT, EYE_OPEN}, {1000, EYE_OPEN}};
+    for (uint8_t k = 0; k < sizeof(day) / sizeof(day[0]); k++) {
+        stub_timer = BLINK_PERIOD_MS + 1000 + day[k][0];
+        stub_idle  = day[k][0]; // gõ 1 lần lúc 5700 rồi thôi
+        oled_task_user();
+        for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == frame_byte(day[k][1], i));
+    }
+
+    // Thức dậy kiểu hé 1 mắt: chọn theo lúc gõ (now % 3; 5700 ở trên là 0 = mở 2 mắt).
+    // 5701: hé mắt trái màn, mắt phải màn còn nhắm; 5702: ngược lại. Rồi mở cả 2, mắt kia
+    // chậm một khung, hết PEEK_MS là mắt mở bình thường.
+    for (uint8_t ben = 1; ben <= 2; ben++) {
+        stub_idle = RIGHT_SLEEP_MS + SLEEP_CLOSE_MS;
+        oled_task_user();
+        const uint16_t he[][3] = {{0, 1, EYE_CLOSED}, {499, 1, EYE_CLOSED}, {500, 2, 1}, {600, EYE_OPEN, 3}, {PEEK_MS, EYE_OPEN, EYE_OPEN}};
+        for (uint8_t k = 0; k < sizeof(he) / sizeof(he[0]); k++) {
+            stub_timer = BLINK_PERIOD_MS + 1000 + ben + he[k][0];
+            stub_idle  = he[k][0];
+            oled_task_user();
+            for (uint16_t i = 0; i < 512; i++) {
+                bool trai = i % 128 < 64; // mắt bên trái màn
+                assert(stub_raw[i] == frame_byte(trai == (ben == 1) ? he[k][1] : he[k][2], i));
+            }
+        }
     }
 
     // Ngừng gõ RIGHT_OFF_MS: tắt màn và không ghi buffer (ghi là driver tự bật lại màn).
+    stub_timer = BLINK_PERIOD_MS + 1000;
+    stub_idle  = RIGHT_SLEEP_MS + SLEEP_CLOSE_MS;
+    oled_task_user();
     stub_idle = RIGHT_OFF_MS;
     memset(stub_raw, 0xAA, sizeof(stub_raw));
     oled_task_user();
@@ -219,10 +256,13 @@ static void test_man_phai_tho(void) {
     for (uint16_t i = 0; i < 512; i++) {
         assert(stub_raw[i] == 0xAA);
     }
-    // Gõ lại cùng pha đã vẽ trước khi tắt: màn sáng và vẫn phải vẽ lại cả ảnh.
+    // Gõ lại: màn sáng, vẽ lại cả ảnh, thức dậy như trên.
     stub_idle = 0;
     oled_task_user();
     assert(!stub_oled_off);
+    for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == frame_byte(1, i));
+    stub_timer += BLINK_MS - BLINK_OPEN_AT;
+    oled_task_user();
     for (uint16_t i = 0; i < 512; i++) {
         assert(stub_raw[i] == (uint8_t)portrait[i]);
     }
@@ -233,7 +273,7 @@ static void test_man_phai_tho(void) {
 
 // Màn trái: sáng LEFT_ON_MS sau boot và sau mỗi lần đổi layer / Caps Lock / Mac-Win,
 // hết giờ thì nhòe FADE_MS rồi tắt. Gõ phím thường không liên quan (code không đọc
-// mốc gõ phím ở master). Đang tắt mà đổi trạng thái thì glitch nặng, hiện, giật, rồi bình thường.
+// moc gõ phím ở master). Đang tắt mà đổi trạng thái thì glitch nặng, hiện, giật, rồi bình thường.
 static void test_man_trai_bat_tat(void) {
     stub_master                  = true;
     stub_oled_off                = false;
@@ -362,6 +402,70 @@ static void test_jerk(void) {
     assert(on == 1);
 }
 
+// Màn phải lúc cắm điện: chạy đúng thứ tự khung vẽ sẵn (nhắm, hé, mở nửa, sụp, ...);
+// ngoài vùng mắt luôn y nguyên ảnh; hết RB_TOTAL_MS thì vào chân dung thường.
+static bool ngoai_mat(uint8_t x) {
+    return x < EYE_X0[0] || (x >= EYE_X0[0] + EYE_W && x < EYE_X0[1]) || x >= EYE_X0[1] + EYE_W;
+}
+
+static void expect_frame(uint8_t f) {
+    for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == frame_byte(f, i));
+}
+
+static void test_man_phai_boot(void) {
+    // Các khung khác nhau từng đôi, và chỉ khác trong vùng mắt.
+    for (uint8_t a = 0; a <= EYE_OPEN; a++) {
+        for (uint8_t b = a + 1; b <= EYE_OPEN; b++) {
+            bool khac = false;
+            for (uint16_t i = 0; i < 512; i++) {
+                if (ngoai_mat(i % 128)) assert(frame_byte(a, i) == frame_byte(b, i));
+                khac |= frame_byte(a, i) != frame_byte(b, i);
+            }
+            assert(khac);
+        }
+    }
+
+    // Cột biên của vùng mắt đều thật sự được dùng: khung nhắm khác ảnh mở ở cột đầu, cột cuối
+    // vùng trái và cột cuối vùng phải (cột đầu vùng phải là khoé mắt trong, đứng yên).
+    const uint8_t bien[3] = {EYE_X0[0], EYE_X0[0] + EYE_W - 1, EYE_X0[1] + EYE_W - 1};
+    for (uint8_t k = 0; k < 3; k++) {
+        bool khac = false;
+        for (uint8_t p = 0; p < 4; p++) khac |= frame_byte(EYE_CLOSED, p * 128 + bien[k]) != (uint8_t)portrait[p * 128 + bien[k]];
+        assert(khac);
+    }
+
+    stub_master = false;
+    stub_idle   = 0;
+    rb_done     = false;
+    rb_start    = 0;
+    stub_timer  = 50000; // hết hoạt ảnh lúc 54000: pha hít vào, ngoài nhịp chớp
+    oled_task_user();
+    assert(!rb_done && rb_start == 50000);
+
+    // Mỗi moc đúng khung: hiện sạch mắt nhắm (ngay trước pha giật), rồi hé, mở nửa, sụp
+    // lại, mở nửa, gần mở, mở, chớp.
+    const uint16_t moc[][2] = {
+        {RB_SHOW_END - 1, EYE_CLOSED}, {1000, EYE_CLOSED}, {1200, 1}, {1600, 2}, {2000, 1},
+        {2300, 2}, {2600, 3}, {3000, EYE_OPEN}, {3310, 2}, {3400, EYE_CLOSED}, {3460, 1},
+        {3510, 2}, {3560, 3}, {3650, EYE_OPEN}, {3710, 2}, {3800, EYE_CLOSED}, {3990, 3},
+    };
+    for (uint8_t k = 0; k < sizeof(moc) / sizeof(moc[0]); k++) {
+        stub_timer = 50000 + moc[k][0];
+        oled_task_user();
+        assert(!rb_done);
+        expect_frame(moc[k][1]);
+    }
+
+    // Hết hoạt ảnh đúng lúc hít vào. Giả sử trước đó last_state đã là "hít vào, mở mắt":
+    // vẫn phải vẽ lại, vì buffer đang là khung hoạt ảnh chưa nhích.
+    last_state = 1;
+    stub_timer = 50000 + RB_TOTAL_MS;
+    oled_task_user();
+    assert(rb_done);
+    for (uint16_t i = 0; i < 512; i++) assert(stub_raw[i] == portrait_byte(EYE_OPEN, i, 1));
+    stub_master = true;
+}
+
 int main(void) {
     test_type_reveal_zero();
     test_type_reveal_giua();
@@ -373,6 +477,7 @@ int main(void) {
     test_info_reveal();
     test_man_trai_header_va_caps();
     test_man_phai_tho();
+    test_man_phai_boot();
     test_man_trai_bat_tat();
     test_jerk();
     test_xe_chu();

@@ -16,3 +16,6 @@
 
 // Đồng bộ mốc gõ phím từ master sang nửa phải, để màn phải biết bạn đang gõ ở nửa trái.
 #define SPLIT_ACTIVITY_ENABLE
+// Độ sáng OLED cả 2 màn (mặc định 255): 128 vẫn đủ nhìn, điểm ảnh mòn chậm hơn, đỡ ám màn
+// ở màn phải (ảnh gần như đứng yên).
+#define OLED_BRIGHTNESS 128

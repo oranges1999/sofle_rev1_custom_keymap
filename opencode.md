@@ -3,7 +3,7 @@
 Bàn phím: `sofle/rev1` (split Pro Micro/ATmega32U4, 2x OLED I2C SSD1306 128x32).
 Nửa trái là master, nửa phải là slave.
 
-Build: `qmk compile -kb sofle/rev1 -km sofle_rev1_custom_keymap` — OK, 26782/28672 bytes (93%).
+Build: `qmk compile -kb sofle/rev1 -km sofle_rev1_custom_keymap` — OK, 27870/28672 bytes (97%, còn 802 byte: thêm gì cũng phải cân nhắc).
 Nạp: `qmk flash -kb sofle/rev1 -km sofle_rev1_custom_keymap`, nạp cả 2 nửa.
 
 Phiên bản hiển thị: v1.2.1 (`oled_cyberdeck.c`, biến `header` trong `render_left_main`).
@@ -42,9 +42,11 @@ Hằng số: `MAIN_L0_MS`, `MAIN_L1_MS`, `MAIN_L2_MS`, `MAIN_L3_MS`.
 
 ## Màn phải — chân dung thở
 
-Nửa phải chỉ hiện một ảnh 128x32 (cận cảnh đôi mắt), không boot, không glitch. Ảnh nằm trong `portrait.h` (mảng `portrait[512]` trong PROGMEM, cùng bố cục với buffer OLED: 4 page x 128 cột, bit 0 là hàng trên của page). Cùng file có `portrait_blink[512]`: khung hai mắt nhắm. File này sinh bằng script từ ảnh gốc, đừng sửa tay.
+Nửa phải chỉ hiện một ảnh 128x32 (cận cảnh đôi mắt), không boot, không glitch. Ảnh nằm trong `portrait.h` (mảng `portrait[512]` trong PROGMEM, cùng bố cục với buffer OLED: 4 page x 128 cột, bit 0 là hàng trên của page). Cùng file có `eye_frames[EYE_FRAMES][2][4][EYE_W]`: các khung mắt từ nhắm (0) tới gần mở (3), chỉ lưu vùng 2 mắt (cột `EYE_X0[e]` .. +`EYE_W`-1), ngoài vùng đó giống hệt `portrait`; `frame_byte(f, i)` ghép lại, khung `EYE_OPEN` là nguyên `portrait`. File này sinh bằng script từ ảnh gốc, đừng sửa tay.
 
-Hiệu ứng thở trong `render_right_portrait`: mỗi chu kỳ `BREATH_PERIOD_MS` (3600ms), trong `BREATH_IN_MS` (1500ms) đầu cả ảnh nhích lên 1px, còn lại về vị trí gốc. Ảnh phủ kín màn nên lúc nhích lên hàng dưới cùng được giữ nguyên (không để trống một vạch đen). Chớp mắt: mỗi `BLINK_PERIOD_MS` (4700ms, cố ý không chia hết cho chu kỳ thở) hiện `portrait_blink` trong `BLINK_MS` (150ms), vẫn áp dụng nhích 1px nếu đang hít vào. Buffer chỉ ghi lại khi đổi pha thở hoặc trạng thái chớp. Màn trái `OLED_ROTATION_0`, màn phải `OLED_ROTATION_180`.
+Hiệu ứng thở trong `render_right_portrait`: mỗi chu kỳ `BREATH_PERIOD_MS` (3600ms), trong `BREATH_IN_MS` (1500ms) đầu cả ảnh nhích lên 1px, còn lại về vị trí gốc. Ảnh phủ kín màn nên lúc nhích lên hàng dưới cùng được giữ nguyên (không để trống một vạch đen). Chớp mắt: mỗi `BLINK_PERIOD_MS` (4700ms, cố ý không chia hết cho chu kỳ thở) chạy bảng `blink_seq` dài `BLINK_MS` (300ms): mở nửa, nhắm, hé, mở nửa, gần mở (sụp nhanh, mở chậm hơn; mỗi khung ≥ 50ms vì QMK chỉ gọi `oled_task_user` mỗi `OLED_UPDATE_INTERVAL` 50ms trên bàn split), vẫn áp dụng nhích 1px nếu đang hít vào. Nhịp chớp thứ n (`now / BLINK_PERIOD_MS`) chớp 2 lần nếu bit `n % 8` của `BLINK_TWICE_MASK` (0x25, 3/8 số lần, không đều) bật: lần sau bắt đầu sau `BLINK_AGAIN_MS` (400ms). Buffer chỉ ghi lại khi đổi pha thở hoặc đổi khung mắt. Màn trái `OLED_ROTATION_0`, màn phải `OLED_ROTATION_180`.
+
+Hoạt ảnh lúc cắm điện (`render_right_boot`, `RB_TOTAL_MS` 4s, chạy 1 lần, cờ `rb_done`): `die_frame` nặng nhẹ dần trên khung nhắm, hiện sạch, `apply_jerk`, nằm im, rồi mở mắt chậm kiểu ngái ngủ theo bảng `rb_seq` (mốc ms, khung): hé, mở nửa, sụp lại, mở nửa, gần mở, mở, rồi từ `RB_BLINK_AT` chớp 2 cái bằng đúng `blink_seq` của nhịp chớp thường. Các khung vẽ sẵn offline, không dựng hình lúc chạy: mi trên (khối nét mi, chùm mi đuôi mắt, nét mi khoé trong) co lại và trượt xuống theo mí tới đường mi cong của khung nhắm, mi dưới trượt lên theo mí dưới (khung nhắm thì nhập vào đường mi, tránh trông như quầng thâm), tròng đen đứng yên và chỉ lộ giữa 2 mí, trái tim dời xuống đúng bằng quãng mí đã hạ và ẩn ở khung hé.
 
 ## Glitch toàn màn
 
@@ -76,7 +78,8 @@ Khi chạy mutation, nhắm bằng **nguyên khối code** chứ đừng nhắm 
 - Không sửa driver OLED trong `drivers/oled/`.
 - Chuỗi hằng phải nằm trong PROGMEM và đọc bằng `pgm_read_byte()`.
 - `LINE_COLS` là 21. Mọi dòng ghi ra OLED phải đúng 21 ký tự cộng `'\0'` ở `buf[21]`.
-- `OLED_TIMEOUT 0` + `SPLIT_ACTIVITY_ENABLE` trong `config.h`: QMK không tự bật/tắt màn, `oled_task_user_impl` tự lo. Màn trái sáng `LEFT_ON_MS` (10s) sau boot và sau mỗi lần đổi layer / Caps Lock / Mac-Win (`left_signature`), gõ phím thường không làm sáng. Màn phải dựa vào `last_input_activity_elapsed()` (SPLIT_ACTIVITY_ENABLE đồng bộ mốc gõ phím của cả hai nửa): ngừng gõ `RIGHT_SLEEP_MS` (30s) thì nhắm mắt ngủ, `RIGHT_OFF_MS` (5 phút) thì tắt. Lúc màn tắt không được ghi buffer, vì driver tự bật màn mỗi khi buffer bị ghi; sáng lại thì `last_state = 0xFF` để vẽ lại cả chân dung.
+- `OLED_BRIGHTNESS 128` trong `config.h` (cả 2 màn, mặc định 255): đỡ ám màn ở màn phải.
+- `OLED_TIMEOUT 0` + `SPLIT_ACTIVITY_ENABLE` trong `config.h`: QMK không tự bật/tắt màn, `oled_task_user_impl` tự lo. Màn trái sáng `LEFT_ON_MS` (10s) sau boot và sau mỗi lần đổi layer / Caps Lock / Mac-Win (`left_signature`), gõ phím thường không làm sáng. Màn phải dựa vào `last_input_activity_elapsed()` (SPLIT_ACTIVITY_ENABLE đồng bộ mốc gõ phím của cả hai nửa): ngừng gõ `RIGHT_SLEEP_MS` (30s) thì buồn ngủ rồi ngủ luôn theo `sleep_seq` (tính theo idle: sụp dần, nhắm, hé ra mở nửa lừ đừ, sụp lại, từ `SLEEP_CLOSE_MS` nhắm hẳn), gõ lại thì thức dậy, chọn theo `now % 3` lúc gõ (`wake_kind`): mở 2 mắt như nửa sau một lần chớp (từ `BLINK_OPEN_AT` của `blink_seq`), hoặc hé 1 mắt (trái hay phải màn) rồi mới mở cả 2 theo `peek_seq` (`PEEK_MS`). Khung trộn 2 mắt khác nhau ghi bằng `EYES(l, r)` (bit `EYES_MIXED`), khung nhỏ hơn 0x40 là cả 2 mắt cùng khung, `RIGHT_OFF_MS` (2 phút) thì tắt. Lúc màn tắt không được ghi buffer, vì driver tự bật màn mỗi khi buffer bị ghi; sáng lại thì `last_state = 0xFF` để vẽ lại cả chân dung.
 - Hiệu ứng bật/tắt màn trái (`left_mode`: LEFT_ON / LEFT_FADE / LEFT_OFF / LEFT_WAKE). Tắt: `FADE_MS` (600ms) glitch nặng dần kiểu Cyberpunk 2077 (`die_frame`: band xé lệch tới ~22px, nửa số band xé đôi ngang thân chữ (nửa trên/dưới lệch khác nhau), kèm bóng ma, tối đa 3 khối hỏng đảo màu/nhiễu/xoá/chép, nháy cả màn, thỉnh thoảng khựng giữ frame 30..79ms), rồi cắt phụt bằng `oled_off()`. Bật (đang tắt mà đổi trạng thái): `WAKE_GLITCH_MS` (400ms) glitch nặng nhẹ dần (`die_frame`, ngược pha tắt, cũng có khựng), `WAKE_SHOW_MS` (150ms) hiện sạch, rồi `WAKE_JERK_MS` (100ms) cả màn lệch `JERK_DX`/`JERK_DY` (`apply_jerk`), rồi bình thường (glitch định kỳ như cũ, lần đầu sau `GLITCH_PERIOD_MS`). Đang tắt dở mà đổi trạng thái thì hiện lại ngay.
 - Chuỗi `header` hiện dài đúng 19 ký tự, khớp với hằng `19` hardcode trong lời gọi `oled_write_line_type` ở `render_left_main`. Nếu bump version làm đổi độ dài (ví dụ `v1.10.0`), phải sửa hằng đó theo. Test `test_man_trai_header_va_caps` ghim nguyên chuỗi header nên nó sẽ bắt được, nhớ sửa cả test khi bump version.
 - Không hàm ghi dòng nào có tiền tố `> `, nên `oled_write_line_plain(PSTR(""), n, false)` cho ra dòng trống thật sự.
@@ -90,5 +93,6 @@ Khi chạy mutation, nhắm bằng **nguyên khối code** chứ đừng nhắm 
 5. Ảnh nhích lên 1px rồi về chỗ cũ, chu kỳ ~3.6s, không nháy vạch đen ở mép dưới.
 6. Mắt chớp nhanh (~0,15s) khoảng mỗi 4,7s, chân dung đúng chiều và nằm giữa màn.
 7. Gõ liên tục không trễ phím.
-8. Màn trái tắt 10s sau boot; gõ phím thường không làm sáng; đổi layer / Caps Lock / Mac-Win thì sáng 10s. Màn phải: ngừng gõ 30s thì nhắm mắt, 5 phút thì tắt, gõ phím ở nửa nào cũng làm mở mắt / sáng lại.
+8. Màn trái tắt 10s sau boot; gõ phím thường không làm sáng; đổi layer / Caps Lock / Mac-Win thì sáng 10s. Màn phải: ngừng gõ 30s thì nhắm mắt, 2 phút thì tắt, gõ phím ở nửa nào cũng làm mở mắt / sáng lại.
 9. Màn trái lúc tắt: glitch nặng dần như bị hỏng (xé lệch, chữ bị xé đôi, khối hỏng, nháy, khựng) rồi tắt phụt. Lúc bật: glitch nặng nhẹ dần, hiện sạch, giật lệch 1 nhịp, rồi bình thường. Gõ trong lúc hiệu ứng chạy không trễ phím.
+10. Cắm điện: màn phải glitch, hiện mắt nhắm, giật, rồi mở mắt chậm (hé, mở nửa, sụp lại, mở hẳn), chớp 2 cái, khoảng 4s rồi vào thở/chớp thường; lông mi trên và dưới đi theo mí (không đứng yên một chỗ), tóc mái phía trên mắt không bị mất khi nhắm.
